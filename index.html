@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Spoken Ledger</title>
+<meta name="theme-color" content="#1B2A4A" />
+<meta name="description" content="Log daily expenses by voice and get savings advice based on your monthly history." />
+<link rel="manifest" href="manifest.json" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Spoken Ledger" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'IBM Plex Sans',sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  :root{
+    --ink:#1B2A4A;
+    --ink-soft:#4A5670;
+    --paper:#E9E7DF;
+    --paper-raised:#F4F2EA;
+    --gold:#B8902E;
+    --sage:#5F7F62;
+    --brick:#A85238;
+    --steel:#3B6E8F;
+    --plum:#8A5FA0;
+    --rose:#C1546B;
+    --taupe:#6B6558;
+    --line:#C9C4B4;
+  }
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  .display{font-family:'Fraunces',serif;}
+
+  .sl-shell{max-width:560px;margin:0 auto;padding:28px 20px 80px;}
+
+  .sl-header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:22px;border-bottom:1px solid var(--line);padding-bottom:16px;}
+  .sl-title{font-family:'Fraunces',serif;font-weight:600;font-size:26px;letter-spacing:-0.01em;}
+  .sl-title span{color:var(--gold);}
+  .sl-sub{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.12em;margin-top:2px;}
+
+  .sl-month-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+  .sl-month-nav{display:flex;align-items:center;gap:10px;}
+  .sl-month-btn{background:none;border:1px solid var(--line);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink);font-size:14px;transition:background .15s;}
+  .sl-month-btn:hover{background:var(--paper-raised);}
+  .sl-month-btn:disabled{opacity:0.3;cursor:default;}
+  .sl-month-label{font-family:'Fraunces',serif;font-size:16px;font-weight:500;min-width:130px;text-align:center;}
+  .sl-total-block{text-align:right;}
+  .sl-total-label{font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--ink-soft);}
+  .sl-total-amt{font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:600;}
+
+  .sl-voice-card{background:var(--paper-raised);border:1px solid var(--line);border-radius:14px;padding:26px 22px;margin-bottom:22px;text-align:center;position:relative;overflow:hidden;}
+  .sl-mic-wrap{position:relative;width:84px;height:84px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;}
+  .sl-wave-ring{position:absolute;border-radius:50%;border:1.5px solid var(--gold);opacity:0;}
+  .sl-wave-ring.active{animation:sl-pulse 1.8s ease-out infinite;}
+  .sl-wave-ring.r2.active{animation-delay:.5s;}
+  .sl-wave-ring.r3.active{animation-delay:1s;}
+  @keyframes sl-pulse{0%{width:60px;height:60px;opacity:.6;}100%{width:110px;height:110px;opacity:0;}}
+  .sl-mic-btn{width:60px;height:60px;border-radius:50%;background:var(--ink);border:none;color:var(--paper-raised);cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;z-index:2;transition:transform .15s, background .15s;}
+  .sl-mic-btn:hover{transform:scale(1.04);}
+  .sl-mic-btn.listening{background:var(--brick);}
+  .sl-mic-btn:disabled{opacity:.35;cursor:not-allowed;}
+  .sl-voice-hint{font-size:13px;color:var(--ink-soft);margin-top:2px;}
+  .sl-voice-hint b{color:var(--ink);font-weight:500;}
+  .sl-transcript{font-family:'Fraunces',serif;font-size:16px;font-style:italic;color:var(--ink);margin-top:14px;min-height:22px;}
+  .sl-manual-link{background:none;border:none;color:var(--steel);font-size:12px;text-decoration:underline;cursor:pointer;margin-top:12px;padding:0;font-family:'IBM Plex Sans',sans-serif;}
+  .sl-nospeech-note{font-size:12px;color:var(--brick);margin-top:10px;}
+
+  .sl-form{background:var(--paper-raised);border:1px dashed var(--line);border-radius:12px;padding:18px;margin-bottom:22px;}
+  .sl-form-title{font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:var(--ink-soft);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;}
+  .sl-form-row{display:flex;gap:10px;margin-bottom:10px;}
+  .sl-field{flex:1;display:flex;flex-direction:column;gap:4px;}
+  .sl-field label{font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--ink-soft);}
+  .sl-field input, .sl-field select, .sl-field textarea{font-family:'IBM Plex Sans',sans-serif;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);}
+  .sl-field input.mono{font-family:'IBM Plex Mono',monospace;}
+  .sl-field textarea{resize:none;min-height:38px;font-size:13px;}
+  .sl-form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;}
+  .sl-btn{font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:500;padding:8px 16px;border-radius:7px;cursor:pointer;border:none;}
+  .sl-btn-primary{background:var(--ink);color:var(--paper-raised);}
+  .sl-btn-primary:hover{background:#0f1c33;}
+  .sl-btn-ghost{background:none;color:var(--ink-soft);border:1px solid var(--line);}
+  .sl-btn-ghost:hover{background:var(--paper);}
+  .sl-btn-small{font-size:11px;padding:5px 10px;border-radius:6px;}
+
+  .sl-section-label{font-size:11px;text-transform:uppercase;letter-spacing:0.12em;color:var(--ink-soft);margin:26px 0 10px;display:flex;align-items:center;gap:8px;}
+  .sl-section-label::after{content:'';flex:1;height:1px;background:var(--line);}
+  .sl-section-label a, .sl-section-label button.linklike{background:none;border:none;color:var(--steel);font-size:11px;text-decoration:underline;cursor:pointer;padding:0;font-family:'IBM Plex Sans',sans-serif;text-transform:none;letter-spacing:0;}
+
+  .sl-insight{display:flex;gap:12px;padding:12px 0;border-bottom:1px dotted var(--line);}
+  .sl-insight:last-child{border-bottom:none;}
+  .sl-insight-mark{font-family:'Fraunces',serif;font-size:15px;font-weight:600;width:20px;flex-shrink:0;color:var(--gold);}
+  .sl-insight-text{font-size:13.5px;line-height:1.55;color:var(--ink);}
+  .sl-insight-text b{font-weight:600;}
+  .sl-insight-text .up{color:var(--brick);font-family:'IBM Plex Mono',monospace;}
+  .sl-insight-text .down{color:var(--sage);font-family:'IBM Plex Mono',monospace;}
+
+  .sl-cat-row{display:flex;align-items:center;gap:10px;margin-bottom:9px;}
+  .sl-cat-badge{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;flex-shrink:0;font-family:'Fraunces',serif;}
+  .sl-cat-bar-wrap{flex:1;background:var(--paper-raised);border-radius:5px;height:8px;overflow:hidden;}
+  .sl-cat-bar{height:100%;border-radius:5px;}
+  .sl-cat-name{font-size:12.5px;width:88px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sl-cat-amt{font-family:'IBM Plex Mono',monospace;font-size:12.5px;width:64px;text-align:right;flex-shrink:0;}
+
+  .sl-manage-panel{background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px;}
+  .sl-chip-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+  .sl-chip{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 6px 5px 10px;font-size:12.5px;}
+  .sl-chip-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+  .sl-chip-del{background:none;border:none;cursor:pointer;color:var(--ink-soft);font-size:14px;line-height:1;padding:2px 4px;}
+  .sl-chip-del:hover{color:var(--brick);}
+  .sl-add-cat-row{display:flex;gap:8px;}
+  .sl-add-cat-row input{flex:1;font-family:'IBM Plex Sans',sans-serif;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;}
+
+  .sl-day-group{margin-bottom:4px;}
+  .sl-day-label{font-size:11px;color:var(--ink-soft);margin:14px 0 4px;text-transform:uppercase;letter-spacing:0.08em;}
+  .sl-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dotted var(--line);}
+  .sl-row-badge{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;flex-shrink:0;font-family:'Fraunces',serif;}
+  .sl-row-note{flex:1;font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sl-row-cat{font-size:10.5px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.05em;margin-right:6px;}
+  .sl-row-amt{font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:500;flex-shrink:0;}
+  .sl-row-del{background:none;border:none;color:var(--ink-soft);cursor:pointer;font-size:15px;padding:2px 4px;flex-shrink:0;opacity:.5;}
+  .sl-row-del:hover{opacity:1;color:var(--brick);}
+
+  .sl-empty{text-align:center;padding:40px 10px;color:var(--ink-soft);font-size:13.5px;}
+  .sl-empty .display{font-size:18px;color:var(--ink);margin-bottom:6px;}
+
+  .sl-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper-raised);padding:9px 18px;border-radius:20px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .25s, transform .25s;z-index:50;}
+  .sl-toast.show{opacity:1;transform:translateX(-50%) translateY(-4px);}
+
+  /* --- added: settings row (language/currency) --- */
+  .sl-settings-row{display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px;}
+  .sl-lang-toggle{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;}
+  .sl-lang-btn{font-family:'IBM Plex Sans',sans-serif;font-size:11px;padding:6px 10px;border:none;background:#fff;color:var(--ink-soft);cursor:pointer;}
+  .sl-lang-btn.active{background:var(--ink);color:var(--paper-raised);}
+  .sl-currency-select{font-family:'IBM Plex Sans',sans-serif;font-size:11px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);}
+  .sl-income-line{font-size:11px;color:var(--ink-soft);margin-top:3px;}
+  .sl-income-line b{color:var(--sage);font-family:'IBM Plex Mono',monospace;font-weight:600;}
+  .sl-income-line .neg{color:var(--brick);}
+
+  /* --- added: type toggle (expense/income) --- */
+  .sl-type-toggle{display:flex;gap:6px;margin-bottom:10px;}
+  .sl-type-btn{flex:1;font-family:'IBM Plex Sans',sans-serif;font-size:12.5px;padding:7px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink-soft);cursor:pointer;}
+  .sl-type-btn.active{background:var(--ink);color:var(--paper-raised);border-color:var(--ink);}
+
+  /* --- added: photo attach --- */
+  .sl-photo-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+  .sl-photo-add-btn{font-family:'IBM Plex Sans',sans-serif;font-size:12px;padding:7px 12px;border-radius:7px;border:1px dashed var(--line);background:#fff;color:var(--ink-soft);cursor:pointer;}
+  .sl-photo-preview{position:relative;width:40px;height:40px;border-radius:8px;overflow:hidden;flex-shrink:0;}
+  .sl-photo-preview img{width:100%;height:100%;object-fit:cover;display:block;}
+  .sl-photo-remove{position:absolute;top:-4px;right:-4px;background:var(--brick);color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:10px;line-height:1;cursor:pointer;}
+  .sl-row-photo{width:26px;height:26px;border-radius:50%;object-fit:cover;flex-shrink:0;cursor:pointer;}
+
+  .sl-photo-modal{position:fixed;inset:0;background:rgba(20,20,20,.82);display:none;align-items:center;justify-content:center;z-index:60;padding:24px;}
+  .sl-photo-modal.show{display:flex;}
+  .sl-photo-modal img{max-width:100%;max-height:100%;border-radius:10px;}
+
+  /* --- added: export row --- */
+  .sl-export-row{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 10px;}
+</style>
+</head>
+<body>
+  <div class="sl-shell">
+    <div class="sl-header">
+      <div>
+        <div class="sl-title">Spoken <span>Ledger</span></div>
+        <div class="sl-sub">say it, and it's logged</div>
+      </div>
+    </div>
+
+    <div class="sl-settings-row">
+      <div class="sl-lang-toggle">
+        <button class="sl-lang-btn" id="sl-lang-en" data-lang="en">EN</button>
+        <button class="sl-lang-btn" id="sl-lang-ur" data-lang="ur">اردو</button>
+      </div>
+      <select class="sl-currency-select" id="sl-currency-select"></select>
+    </div>
+
+    <div class="sl-month-row">
+      <div class="sl-month-nav">
+        <button class="sl-month-btn" id="sl-prev-month" title="Previous month">&#8249;</button>
+        <div class="sl-month-label" id="sl-month-label">—</div>
+        <button class="sl-month-btn" id="sl-next-month" title="Next month">&#8250;</button>
+      </div>
+      <div class="sl-total-block">
+        <div class="sl-total-label" id="sl-total-label">Spent this month</div>
+        <div class="sl-total-amt mono" id="sl-month-total">Rs 0</div>
+        <div class="sl-income-line" id="sl-income-line" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div class="sl-voice-card">
+      <div class="sl-mic-wrap">
+        <div class="sl-wave-ring r1" id="sl-ring1"></div>
+        <div class="sl-wave-ring r2" id="sl-ring2"></div>
+        <div class="sl-wave-ring r3" id="sl-ring3"></div>
+        <button class="sl-mic-btn" id="sl-mic-btn" title="Tap to speak">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+        </button>
+      </div>
+      <div class="sl-voice-hint" id="sl-voice-hint">Tap and say something like <b>"450 on groceries"</b></div>
+      <div class="sl-transcript" id="sl-transcript"></div>
+      <button class="sl-manual-link" id="sl-manual-toggle">or type it in instead</button>
+      <div class="sl-nospeech-note" id="sl-nospeech-note" style="display:none;">Voice input isn't available in this browser — use the text entry below.</div>
+    </div>
+
+    <div class="sl-form" id="sl-form" style="display:none;"></div>
+
+    <div id="sl-insights-section"></div>
+
+    <div class="sl-section-label"><span id="sl-bycategory-label">By category</span> <button class="linklike" id="sl-manage-toggle">manage categories</button></div>
+    <div class="sl-manage-panel" id="sl-manage-panel" style="display:none;"></div>
+    <div id="sl-category-section"></div>
+
+    <div id="sl-ledger-section"></div>
+
+    <div class="sl-export-row" id="sl-export-row">
+      <button class="sl-btn sl-btn-ghost sl-btn-small" id="sl-export-month-csv">Download this month (CSV)</button>
+      <button class="sl-btn sl-btn-ghost sl-btn-small" id="sl-export-month-xlsx">Download this month (Excel)</button>
+      <button class="sl-btn sl-btn-ghost sl-btn-small" id="sl-export-all-xlsx">Download all records (Excel)</button>
+    </div>
+  </div>
+  <div class="sl-toast" id="sl-toast"></div>
+  <div class="sl-photo-modal" id="sl-photo-modal"><img id="sl-photo-modal-img" src="" alt="" /></div>
+
+<script>
+(function(){
+  const STORE_EXPENSES = 'sl_expenses';
+  const STORE_CATEGORIES = 'sl_categories';
+  const STORE_SETTINGS = 'sl_settings';
+
+  const CURRENCIES = {
+    PKR:{symbol:'Rs', label:'PKR — Rs'},
+    USD:{symbol:'$', label:'USD — $'},
+    GBP:{symbol:'£', label:'GBP — £'},
+    EUR:{symbol:'€', label:'EUR — €'},
+    INR:{symbol:'₹', label:'INR — ₹'},
+    AED:{symbol:'د.إ', label:'AED — د.إ'},
+    SAR:{symbol:'﷼', label:'SAR — ﷼'}
+  };
+
+  const I18N = {
+    en:{
+      sub:"say it, and it's logged",
+      totalLabel:'Spent this month',
+      incomeLabel:'Income',
+      netLabel:'Net',
+      voiceHintIdle:'Tap and say something like <b>"450 on groceries"</b>',
+      voiceHintListening:'Listening… speak now',
+      manualLink:'or type it in instead',
+      nospeech:"Voice input isn't available in this browser — use the text entry below.",
+      byCategory:'By category',
+      manageCategories:'manage categories',
+      ledgerAdvice:"Ledger's advice",
+      thisMonthEntries:"This month's entries",
+      emptyTitle:'The page is blank',
+      emptyBody:'Tap the mic above and speak your first expense for ',
+      confirmHeard:'Confirm what I heard',
+      addExpense:'Add an entry',
+      amount:'Amount',
+      category:'Category',
+      note:'Note',
+      notePlaceholder:'What was this for?',
+      cancel:'Cancel',
+      save:'Save entry',
+      addPhoto:'📷 Add photo',
+      expense:'Expense',
+      income:'Income',
+      dlMonthCsv:'Download this month (CSV)',
+      dlMonthXlsx:'Download this month (Excel)',
+      dlAllXlsx:'Download all records (Excel)',
+      catPlaceholder:'e.g. Home, Office, Kids',
+      add:'Add',
+      loggedToast:'Logged',
+      enterAmount:'Enter an amount first',
+      newCatPlaceholder:'e.g. Home, Office, Kids'
+    },
+    ur:{
+      sub:'بولیں، اور یہ درج ہو جائے',
+      totalLabel:'اس مہینے خرچ',
+      incomeLabel:'آمدنی',
+      netLabel:'بچت',
+      voiceHintIdle:'مائیک دبائیں اور بولیں جیسے <b>"450 groceries پر"</b>',
+      voiceHintListening:'سن رہا ہوں… اب بولیں',
+      manualLink:'یا خود لکھیں',
+      nospeech:'اس براؤزر میں وائس ان پٹ دستیاب نہیں — نیچے لکھ کر درج کریں۔',
+      byCategory:'کیٹیگری کے مطابق',
+      manageCategories:'کیٹیگریز مینج کریں',
+      ledgerAdvice:'لیجر کی رائے',
+      thisMonthEntries:'اس مہینے کی اندراجات',
+      emptyTitle:'صفحہ خالی ہے',
+      emptyBody:'مائیک دبائیں اور اپنا پہلا خرچ بولیں: ',
+      confirmHeard:'جو سنا اسے تصدیق کریں',
+      addExpense:'اندراج شامل کریں',
+      amount:'رقم',
+      category:'کیٹیگری',
+      note:'نوٹ',
+      notePlaceholder:'یہ کس لیے تھا؟',
+      cancel:'منسوخ',
+      save:'محفوظ کریں',
+      addPhoto:'📷 تصویر شامل کریں',
+      expense:'خرچ',
+      income:'آمدنی',
+      dlMonthCsv:'اس مہینے کا CSV ڈاؤن لوڈ کریں',
+      dlMonthXlsx:'اس مہینے کا Excel ڈاؤن لوڈ کریں',
+      dlAllXlsx:'تمام ریکارڈ Excel میں ڈاؤن لوڈ کریں',
+      catPlaceholder:'مثلاً گھر، دفتر، بچے',
+      add:'شامل کریں',
+      loggedToast:'درج ہوگیا',
+      enterAmount:'پہلے رقم درج کریں',
+      newCatPlaceholder:'مثلاً گھر، دفتر، بچے'
+    }
+  };
+
+  let settings = { lang:'en', currency:'PKR' };
+  function t(key){ return (I18N[settings.lang] && I18N[settings.lang][key]) || I18N.en[key]; }
+  function CURRENCY(){ return CURRENCIES[settings.currency] ? CURRENCIES[settings.currency].symbol : 'Rs'; }
+
+  const DEFAULT_CATEGORIES = [
+    { name:'Food', color:'#A85238', keywords:['food','lunch','dinner','breakfast','grocery','groceries','restaurant','coffee','tea','snack','pizza','burger','meal','eat','eating','cafe','khana','nashta','khaana','کھانا','ناشتہ','چائے','ہوٹل'], builtin:true },
+    { name:'Transport', color:'#3B6E8F', keywords:['uber','taxi','cab','bus','fuel','petrol','gas station','transport','fare','rickshaw','careem','parking','train','ride','kiraya','petrol pump','رکشہ','کرایہ','پٹرول','ٹیکسی'], builtin:true },
+    { name:'Shopping', color:'#8A5FA0', keywords:['shopping','clothes','clothing','shoes','amazon','mall','shirt','bag','shop','bought','kapray','خریداری','کپڑے','جوتے'], builtin:true },
+    { name:'Bills', color:'#B8902E', keywords:['bill','electricity','rent','internet','wifi','phone bill','recharge','utility','water bill','gas bill','bijli','kiraya ghar','بل','بجلی','گیس','انٹرنیٹ'], builtin:true },
+    { name:'Entertainment', color:'#5F7F62', keywords:['movie','netflix','cinema','game','concert','party','entertainment','subscription','spotify','فلم','تفریح'], builtin:true },
+    { name:'Health', color:'#C1546B', keywords:['doctor','medicine','pharmacy','hospital','health','clinic','medical','dentist','dawai','دوائی','ڈاکٹر','ہسپتال'], builtin:true },
+    { name:'Other', color:'#6B6558', keywords:[], builtin:true, permanent:true }
+  ];
+  const INCOME_CATEGORIES = [
+    { name:'Salary', color:'#3B6E8F' },
+    { name:'Business', color:'#5F7F62' },
+    { name:'Freelance', color:'#8A5FA0' },
+    { name:'Gift', color:'#B8902E' },
+    { name:'Other Income', color:'#6B6558' }
+  ];
+  const CUSTOM_PALETTE = ['#4C6B8A','#946B3F','#5B7A5E','#82527A','#B0555F','#3F7F73','#8C7A2E','#6A5A8C','#7A8C4C','#5E6B8C'];
+
+  let expenses = [];
+  let categories = [];
+  let selectedMonth = monthKey(new Date());
+  let recognition = null;
+  let listening = false;
+  let pending = null;
+  let manageOpen = false;
+
+  const $ = id => document.getElementById(id);
+
+  function monthKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+  function monthLabel(key){ const [y,m]=key.split('-').map(Number); return new Date(y,m-1,1).toLocaleDateString(settings.lang==='ur'?'ur-PK':'en-US',{month:'long',year:'numeric'}); }
+  function fmt(n){ return CURRENCY()+' '+Math.round(n).toLocaleString(); }
+  function initials(name){ return name.slice(0,2).toUpperCase(); }
+  function findCat(name){ return categories.find(c=>c.name===name) || categories.find(c=>c.name==='Other'); }
+  function findIncomeCat(name){ return INCOME_CATEGORIES.find(c=>c.name===name) || INCOME_CATEGORIES[INCOME_CATEGORIES.length-1]; }
+
+  function loadData(){
+    try{
+      const c = localStorage.getItem(STORE_CATEGORIES);
+      categories = c ? JSON.parse(c) : JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+    }catch(e){ categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)); }
+    try{
+      const e = localStorage.getItem(STORE_EXPENSES);
+      expenses = e ? JSON.parse(e) : [];
+      expenses.forEach(x=>{ if(!x.type) x.type='expense'; });
+    }catch(e){ expenses = []; }
+    try{
+      const s = localStorage.getItem(STORE_SETTINGS);
+      if(s) settings = Object.assign(settings, JSON.parse(s));
+    }catch(e){}
+    saveCategories(); // ensure persisted on first run
+  }
+  function saveExpenses(){ try{ localStorage.setItem(STORE_EXPENSES, JSON.stringify(expenses)); }catch(e){ showToast('Could not save — storage may be full'); } }
+  function saveCategories(){ try{ localStorage.setItem(STORE_CATEGORIES, JSON.stringify(categories)); }catch(e){} }
+  function saveSettings(){ try{ localStorage.setItem(STORE_SETTINGS, JSON.stringify(settings)); }catch(e){} }
+
+  // ---------- Settings UI (language / currency) ----------
+  function initSettingsUI(){
+    const sel = $('sl-currency-select');
+    sel.innerHTML = Object.keys(CURRENCIES).map(code=>`<option value="${code}" ${code===settings.currency?'selected':''}>${CURRENCIES[code].label}</option>`).join('');
+    sel.addEventListener('change', ()=>{ settings.currency = sel.value; saveSettings(); render(); });
+    $('sl-lang-en').addEventListener('click', ()=>setLanguage('en'));
+    $('sl-lang-ur').addEventListener('click', ()=>setLanguage('ur'));
+    updateLangButtons();
+    applyStaticTranslations();
+  }
+  function updateLangButtons(){
+    $('sl-lang-en').classList.toggle('active', settings.lang==='en');
+    $('sl-lang-ur').classList.toggle('active', settings.lang==='ur');
+  }
+  function setLanguage(lang){
+    settings.lang = lang; saveSettings(); updateLangButtons(); applyStaticTranslations();
+    if(recognition) recognition.lang = lang==='ur' ? 'ur-PK' : 'en-US';
+    document.documentElement.dir = lang==='ur' ? 'rtl' : 'ltr';
+    pending = null; renderForm();
+    render();
+  }
+  function applyStaticTranslations(){
+    document.querySelector('.sl-sub').textContent = t('sub');
+    $('sl-total-label').textContent = t('totalLabel');
+    if(!listening) $('sl-voice-hint').innerHTML = t('voiceHintIdle'); else $('sl-voice-hint').textContent = t('voiceHintListening');
+    $('sl-manual-toggle').textContent = t('manualLink');
+    $('sl-nospeech-note').textContent = t('nospeech');
+    $('sl-manage-toggle').textContent = t('manageCategories');
+    $('sl-bycategory-label').textContent = t('byCategory');
+    $('sl-export-month-csv').textContent = t('dlMonthCsv');
+    $('sl-export-month-xlsx').textContent = t('dlMonthXlsx');
+    $('sl-export-all-xlsx').textContent = t('dlAllXlsx');
+  }
+
+  function showToast(msg){ const t=$('sl-toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1800); }
+
+  // ---------- Category management ----------
+  function addCategory(name){
+    name = name.trim();
+    if(!name) return false;
+    if(categories.some(c=>c.name.toLowerCase()===name.toLowerCase())){ showToast('That category already exists'); return false; }
+    const color = CUSTOM_PALETTE[categories.length % CUSTOM_PALETTE.length];
+    categories.splice(categories.length-1, 0, { name, color, keywords:[], builtin:false }); // insert before "Other"
+    saveCategories();
+    return true;
+  }
+  function deleteCategory(name){
+    const cat = categories.find(c=>c.name===name);
+    if(!cat || cat.permanent) return;
+    categories = categories.filter(c=>c.name!==name);
+    expenses.forEach(e=>{ if(e.category===name) e.category='Other'; });
+    saveCategories(); saveExpenses();
+  }
+
+  // ---------- Parsing ----------
+  const WORD_NUMS = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+  function wordsToNumber(text){
+    const tokens = text.toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean);
+    let total=0, current=0, found=false;
+    for(const tok of tokens){
+      if(tok in WORD_NUMS){ current+=WORD_NUMS[tok]; found=true; }
+      else if(tok==='hundred'){ current=(current||1)*100; found=true; }
+      else if(tok==='thousand'){ total+=(current||1)*1000; current=0; found=true; }
+    }
+    return found ? total+current : null;
+  }
+  // Normalize Arabic-Indic / Extended Arabic-Indic (Urdu) digits to ASCII so voice
+  // transcripts in Urdu that come back with ۰-۹ or ٠-٩ still parse as numbers.
+  function normalizeDigits(text){
+    const eastern = '٠١٢٣٤٥٦٧٨٩';
+    const urdu = '۰۱۲۳۴۵۶۷۸۹';
+    return text.replace(/[٠-٩۰-۹]/g, (ch)=>{
+      let idx = eastern.indexOf(ch);
+      if(idx===-1) idx = urdu.indexOf(ch);
+      return idx===-1 ? ch : String(idx);
+    });
+  }
+  function parseTranscript(rawText){
+    const text = normalizeDigits(rawText);
+    const digitMatch = text.match(/(\d+(\.\d+)?)/);
+    let amount = digitMatch ? parseFloat(digitMatch[1]) : wordsToNumber(text);
+    if(!amount) amount = null;
+    const lower = text.toLowerCase();
+    let bestCat = 'Other', bestScore = 0;
+    for(const cat of categories){
+      let score = 0;
+      for(const kw of cat.keywords){ if(lower.includes(kw.toLowerCase())) score++; }
+      if(score > bestScore){ bestScore = score; bestCat = cat.name; }
+    }
+    // Simple income detection: if speech mentions common income words, suggest income type
+    const incomeHints = ['salary','income','tanqah','got paid','received','freelance','payment received','تنخواہ','آمدنی','ملی','وصول'];
+    const looksLikeIncome = incomeHints.some(w=>lower.includes(w.toLowerCase()));
+    return { amount, category: bestCat, note: text.trim(), type: looksLikeIncome ? 'income' : 'expense' };
+  }
+
+  // ---------- Speech recognition ----------
+  function setupRecognition(){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR){ $('sl-nospeech-note').style.display='block'; $('sl-mic-btn').disabled=true; return; }
+    recognition = new SR();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = settings.lang==='ur' ? 'ur-PK' : 'en-US';
+    recognition.onresult = (e)=>{ let text=''; for(let i=0;i<e.results.length;i++){ text+=e.results[i][0].transcript; } $('sl-transcript').textContent=text; };
+    recognition.onerror = (e)=>{
+      stopListeningUI();
+      if(e.error==='not-allowed'||e.error==='permission-denied') showToast('Microphone access was blocked');
+      else if(e.error!=='no-speech') showToast('Voice input had a problem — try again or type it');
+    };
+    recognition.onend = ()=>{ stopListeningUI(); const text=$('sl-transcript').textContent.trim(); if(text){ handleParsedInput(text); } };
+  }
+  function startListeningUI(){ listening=true; $('sl-mic-btn').classList.add('listening'); ['sl-ring1','sl-ring2','sl-ring3'].forEach(id=>$(id).classList.add('active')); $('sl-voice-hint').textContent=t('voiceHintListening'); $('sl-transcript').textContent=''; }
+  function stopListeningUI(){ listening=false; $('sl-mic-btn').classList.remove('listening'); ['sl-ring1','sl-ring2','sl-ring3'].forEach(id=>$(id).classList.remove('active')); $('sl-voice-hint').innerHTML=t('voiceHintIdle'); }
+
+  $('sl-mic-btn').addEventListener('click', ()=>{
+    if(!recognition) return;
+    if(listening){ recognition.stop(); return; }
+    try{ recognition.start(); startListeningUI(); }catch(e){}
+  });
+
+  $('sl-manual-toggle').addEventListener('click', ()=>{ pending={amount:'',category:'Other',note:'',type:'expense',photo:null}; renderForm(true); });
+
+  function handleParsedInput(text){
+    const parsed = parseTranscript(text);
+    pending = { amount: parsed.amount ?? '', category: parsed.type==='income' ? 'Salary' : parsed.category, note: parsed.note, type: parsed.type, photo: null };
+    renderForm(false);
+  }
+
+  function currentCatList(){ return pending.type==='income' ? INCOME_CATEGORIES : categories; }
+
+  function renderForm(manual){
+    const form = $('sl-form');
+    if(!pending){ form.style.display='none'; form.innerHTML=''; return; }
+    if(!pending.type) pending.type='expense';
+    form.style.display='block';
+    const list = currentCatList();
+    if(!list.some(c=>c.name===pending.category)) pending.category = list[0].name;
+    const catOptions = list.map(c=>`<option value="${escapeHtml(c.name)}" ${c.name===pending.category?'selected':''}>${escapeHtml(c.name)}</option>`).join('');
+    const photoPreview = pending.photo
+      ? `<div class="sl-photo-preview"><img src="${pending.photo}" /><button type="button" class="sl-photo-remove" id="sl-f-photo-remove">&times;</button></div>`
+      : `<button type="button" class="sl-photo-add-btn" id="sl-f-photo-add">${t('addPhoto')}</button>`;
+    form.innerHTML = `
+      <div class="sl-form-title">${manual? t('addExpense') : t('confirmHeard')}</div>
+      <div class="sl-type-toggle">
+        <button type="button" class="sl-type-btn ${pending.type==='expense'?'active':''}" id="sl-f-type-expense">${t('expense')}</button>
+        <button type="button" class="sl-type-btn ${pending.type==='income'?'active':''}" id="sl-f-type-income">${t('income')}</button>
+      </div>
+      <div class="sl-form-row">
+        <div class="sl-field" style="max-width:120px;"><label>${t('amount')}</label><input type="number" class="mono" id="sl-f-amount" value="${pending.amount}" placeholder="0" /></div>
+        <div class="sl-field"><label>${t('category')}</label><select id="sl-f-category">${catOptions}</select></div>
+      </div>
+      <div class="sl-form-row"><div class="sl-field"><label>${t('note')}</label><textarea id="sl-f-note" placeholder="${t('notePlaceholder')}">${escapeHtml(pending.note)}</textarea></div></div>
+      <div class="sl-photo-row">${photoPreview}<input type="file" accept="image/*" capture="environment" id="sl-f-photo-input" style="display:none;" /></div>
+      <div class="sl-form-actions">
+        <button class="sl-btn sl-btn-ghost" id="sl-f-cancel">${t('cancel')}</button>
+        <button class="sl-btn sl-btn-primary" id="sl-f-save">${t('save')}</button>
+      </div>`;
+    $('sl-f-type-expense').addEventListener('click', ()=>{ pending.type='expense'; renderForm(manual); });
+    $('sl-f-type-income').addEventListener('click', ()=>{ pending.type='income'; renderForm(manual); });
+    $('sl-f-cancel').addEventListener('click', ()=>{ pending=null; renderForm(); });
+    const photoInput = $('sl-f-photo-input');
+    const addBtn = $('sl-f-photo-add');
+    if(addBtn) addBtn.addEventListener('click', ()=>photoInput.click());
+    const removeBtn = $('sl-f-photo-remove');
+    if(removeBtn) removeBtn.addEventListener('click', ()=>{ pending.photo=null; renderForm(manual); });
+    photoInput.addEventListener('change', (e)=>{
+      const file = e.target.files && e.target.files[0];
+      if(!file) return;
+      compressPhoto(file, (dataUrl)=>{ pending.photo = dataUrl; renderForm(manual); }, ()=>{ showToast('Could not read photo'); });
+    });
+    $('sl-f-save').addEventListener('click', ()=>{
+      const amount = parseFloat($('sl-f-amount').value);
+      if(!amount || amount<=0){ showToast(t('enterAmount')); return; }
+      const category = $('sl-f-category').value;
+      const note = $('sl-f-note').value.trim() || category;
+      const now = new Date();
+      const entry = { id:'e'+Date.now()+Math.random().toString(36).slice(2,6), amount, category, note, type: pending.type, date: now.toISOString().slice(0,10), timestamp: now.toISOString() };
+      if(pending.photo) entry.photo = pending.photo;
+      expenses.push(entry);
+      saveExpenses();
+      selectedMonth = monthKey(now);
+      pending = null;
+      renderForm();
+      render();
+      showToast(t('loggedToast')+' '+fmt(amount)+' — '+category);
+    });
+  }
+
+  // Resize/compress an attached photo before storing it (localStorage has limited space).
+  function compressPhoto(file, onDone, onError){
+    const reader = new FileReader();
+    reader.onerror = onError;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = onError;
+      img.onload = () => {
+        const maxDim = 480;
+        let { width, height } = img;
+        if(width > height && width > maxDim){ height = Math.round(height*maxDim/width); width = maxDim; }
+        else if(height > maxDim){ width = Math.round(width*maxDim/height); height = maxDim; }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        onDone(canvas.toDataURL('image/jpeg', 0.6));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function deleteExpense(id){ expenses = expenses.filter(e=>e.id!==id); saveExpenses(); render(); }
+
+  function allMonthKeys(){ const set=new Set(expenses.map(e=>e.date.slice(0,7))); set.add(selectedMonth); return Array.from(set).sort(); }
+  $('sl-prev-month').addEventListener('click', ()=>{
+    const keys = allMonthKeys(); const idx = keys.indexOf(selectedMonth);
+    if(idx>0){ selectedMonth = keys[idx-1]; } else { const [y,m]=selectedMonth.split('-').map(Number); selectedMonth = monthKey(new Date(y,m-2,1)); }
+    render();
+  });
+  $('sl-next-month').addEventListener('click', ()=>{
+    const [y,m]=selectedMonth.split('-').map(Number); const next = monthKey(new Date(y,m,1));
+    if(next <= monthKey(new Date())){ selectedMonth = next; render(); }
+  });
+
+  function monthRecords(key){ return expenses.filter(e=>e.date.slice(0,7)===key); }
+  function monthExpenses(key){ return monthRecords(key).filter(e=>e.type!=='income'); }
+  function monthIncomeList(key){ return monthRecords(key).filter(e=>e.type==='income'); }
+  function monthTotal(key){ return monthExpenses(key).reduce((s,e)=>s+e.amount,0); }
+  function monthIncomeTotal(key){ return monthIncomeList(key).reduce((s,e)=>s+e.amount,0); }
+  function categoryTotals(list){ const t={}; categories.forEach(c=>t[c.name]=0); list.forEach(e=>{ t[e.category]=(t[e.category]||0)+e.amount; }); return t; }
+
+  function buildInsights(){
+    const keys = allMonthKeys();
+    const priorKeys = keys.filter(k=>k<selectedMonth).slice(-3);
+    const current = monthExpenses(selectedMonth);
+    const currentTotal = monthTotal(selectedMonth);
+    const insights = [];
+    if(current.length===0){ insights.push({mark:'—', html:'Nothing logged for this month yet. Speak your first expense to get started.'}); return insights; }
+    if(priorKeys.length===0){
+      insights.push({mark:'—', html:"This is your first month on record. Keep logging daily — from next month I'll start comparing spending and flagging where you can save."});
+    } else {
+      const priorTotal = priorKeys.reduce((s,k)=>s+monthTotal(k),0)/priorKeys.length;
+      const curCat = categoryTotals(current);
+      const priorCatAvg = {};
+      categories.forEach(c=>{ const vals = priorKeys.map(k=>categoryTotals(monthExpenses(k))[c.name]); priorCatAvg[c.name] = vals.reduce((s,v)=>s+v,0)/priorKeys.length; });
+
+      const today = new Date();
+      if(selectedMonth === monthKey(today)){
+        const dayOfMonth = today.getDate();
+        const daysInMonth = new Date(today.getFullYear(), today.getMonth()+1, 0).getDate();
+        const projected = (currentTotal/dayOfMonth)*daysInMonth;
+        if(projected > priorTotal*1.05){
+          const pct = Math.round(((projected-priorTotal)/priorTotal)*100);
+          insights.push({mark:'▲', html:`At your current pace you're on track to spend <b class="up">${fmt(projected)}</b> this month — about ${pct}% above your recent average of ${fmt(priorTotal)}.`});
+        } else if(projected < priorTotal*0.95){
+          const pct = Math.round(((priorTotal-projected)/priorTotal)*100);
+          insights.push({mark:'▼', html:`Good pace — you're tracking toward <b class="down">${fmt(projected)}</b> this month, roughly ${pct}% under your recent average.`});
+        } else {
+          insights.push({mark:'≈', html:`You're tracking close to your usual monthly spend of ${fmt(priorTotal)}.`});
+        }
+      } else {
+        if(currentTotal > priorTotal){
+          insights.push({mark:'▲', html:`You spent <b class="up">${fmt(currentTotal)}</b> this month, ${Math.round(((currentTotal-priorTotal)/priorTotal)*100)}% above your ${priorKeys.length}-month average of ${fmt(priorTotal)}.`});
+        } else {
+          insights.push({mark:'▼', html:`You spent <b class="down">${fmt(currentTotal)}</b> this month — ${Math.round(((priorTotal-currentTotal)/priorTotal)*100)}% under your ${priorKeys.length}-month average. Nicely done.`});
+        }
+      }
+
+      const diffs = categories.map(c=>({ cat:c.name, current:curCat[c.name], avg:priorCatAvg[c.name], diff:curCat[c.name]-priorCatAvg[c.name] })).filter(d=>d.avg>0||d.current>0);
+      const overspend = diffs.filter(d=>d.avg>0 && d.current>d.avg*1.15 && d.diff>priorTotal*0.03).sort((a,b)=>b.diff-a.diff).slice(0,2);
+      overspend.forEach(d=>{ insights.push({mark:'$', html:`<b>${escapeHtml(d.cat)}</b> is running <b class="up">${fmt(d.diff)}</b> higher than usual (${fmt(d.current)} vs your average ${fmt(d.avg)}). Trimming this back is your fastest way to save this month.`}); });
+      const newSpend = diffs.filter(d=>d.avg===0 && d.current>0 && !overspend.includes(d));
+      newSpend.slice(0,1).forEach(d=>{ insights.push({mark:'+', html:`<b>${escapeHtml(d.cat)}</b> is a new category this month at ${fmt(d.current)} — worth keeping an eye on if it becomes routine.`}); });
+      const improved = diffs.filter(d=>d.avg>0 && d.current<d.avg*0.85).sort((a,b)=>a.diff-b.diff).slice(0,1);
+      improved.forEach(d=>{ insights.push({mark:'✓', html:`You cut <b>${escapeHtml(d.cat)}</b> spending to ${fmt(d.current)}, down from your usual ${fmt(d.avg)}. That saved you <b class="down">${fmt(d.avg-d.current)}</b>.`}); });
+      if(overspend.length===0 && improved.length===0 && newSpend.length===0){ insights.push({mark:'•', html:'Spending is fairly even across categories compared to your history — no single area stands out.'}); }
+    }
+    return insights;
+  }
+
+  // ---------- Manage categories panel ----------
+  $('sl-manage-toggle').addEventListener('click', ()=>{ manageOpen = !manageOpen; renderManagePanel(); });
+  function renderManagePanel(){
+    const panel = $('sl-manage-panel');
+    if(!manageOpen){ panel.style.display='none'; panel.innerHTML=''; return; }
+    panel.style.display='block';
+    const chips = categories.map(c=>`
+      <div class="sl-chip">
+        <span class="sl-chip-dot" style="background:${c.color}"></span>
+        ${escapeHtml(c.name)}
+        ${c.permanent ? '' : `<button class="sl-chip-del" data-cat="${escapeHtml(c.name)}" title="Delete category">&times;</button>`}
+      </div>`).join('');
+    panel.innerHTML = `
+      <div class="sl-chip-row">${chips}</div>
+      <div class="sl-add-cat-row">
+        <input type="text" id="sl-new-cat" placeholder="${t('newCatPlaceholder')}" maxlength="24" />
+        <button class="sl-btn sl-btn-primary sl-btn-small" id="sl-add-cat-btn">${t('add')}</button>
+      </div>`;
+    panel.querySelectorAll('.sl-chip-del').forEach(btn=>{
+      btn.addEventListener('click', ()=>{ deleteCategory(btn.dataset.cat); renderManagePanel(); render(); });
+    });
+    $('sl-add-cat-btn').addEventListener('click', addNewCatHandler);
+    $('sl-new-cat').addEventListener('keydown', (e)=>{ if(e.key==='Enter') addNewCatHandler(); });
+  }
+  function addNewCatHandler(){
+    const input = $('sl-new-cat');
+    if(addCategory(input.value)){ input.value=''; renderManagePanel(); render(); showToast('Category added'); }
+  }
+
+  function render(){
+    $('sl-month-label').textContent = monthLabel(selectedMonth);
+    $('sl-next-month').disabled = selectedMonth >= monthKey(new Date());
+    const total = monthTotal(selectedMonth);
+    $('sl-month-total').textContent = fmt(total);
+
+    const incomeTotal = monthIncomeTotal(selectedMonth);
+    const incomeLine = $('sl-income-line');
+    if(incomeTotal > 0){
+      const net = incomeTotal - total;
+      incomeLine.style.display = 'block';
+      incomeLine.innerHTML = `${t('incomeLabel')}: <b>${fmt(incomeTotal)}</b> &nbsp;·&nbsp; ${t('netLabel')}: <b class="${net<0?'neg':''}">${fmt(net)}</b>`;
+    } else {
+      incomeLine.style.display = 'none';
+    }
+
+    const insights = buildInsights();
+    $('sl-insights-section').innerHTML = `<div class="sl-section-label">${t('ledgerAdvice')}</div>` + insights.map(i=>`
+      <div class="sl-insight"><div class="sl-insight-mark">${i.mark}</div><div class="sl-insight-text">${i.html}</div></div>
+    `).join('');
+
+    const expenseList = monthExpenses(selectedMonth);
+    const totals = categoryTotals(expenseList);
+    const maxVal = Math.max(1, ...Object.values(totals));
+    const catRows = Object.entries(totals).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([catName,val])=>{
+      const c = findCat(catName);
+      return `<div class="sl-cat-row">
+        <div class="sl-cat-badge" style="background:${c.color}">${initials(catName)}</div>
+        <div class="sl-cat-name">${escapeHtml(catName)}</div>
+        <div class="sl-cat-bar-wrap"><div class="sl-cat-bar" style="width:${(val/maxVal*100)}%;background:${c.color}"></div></div>
+        <div class="sl-cat-amt mono">${fmt(val)}</div>
+      </div>`;
+    }).join('');
+    $('sl-category-section').innerHTML = catRows;
+
+    // Ledger list shows both expenses and income entries for the month.
+    const list = monthRecords(selectedMonth);
+    if(list.length===0){
+      $('sl-ledger-section').innerHTML = `<div class="sl-empty"><div class="display">${t('emptyTitle')}</div>${t('emptyBody')}${monthLabel(selectedMonth)}.</div>`;
+    } else {
+      const byDay = {};
+      list.slice().sort((a,b)=>b.timestamp.localeCompare(a.timestamp)).forEach(e=>{ (byDay[e.date]=byDay[e.date]||[]).push(e); });
+      const days = Object.keys(byDay).sort().reverse();
+      const rowsHtml = days.map(day=>{
+        const dayLabel = new Date(day+'T00:00:00').toLocaleDateString(settings.lang==='ur'?'ur-PK':'en-US',{weekday:'short',month:'short',day:'numeric'});
+        const rows = byDay[day].map(e=>{
+          const isIncome = e.type==='income';
+          const c = isIncome ? findIncomeCat(e.category) : findCat(e.category);
+          const photoHtml = e.photo ? `<img class="sl-row-photo" src="${e.photo}" data-photo="${e.photo}" title="View photo" />` : '';
+          return `<div class="sl-row">
+            <div class="sl-row-badge" style="background:${c.color}">${initials(e.category)}</div>
+            ${photoHtml}
+            <div class="sl-row-note">${escapeHtml(e.note)}</div>
+            <div class="sl-row-cat">${escapeHtml(e.category)}</div>
+            <div class="sl-row-amt" style="${isIncome?'color:var(--sage);':''}">${isIncome?'+':''}${fmt(e.amount)}</div>
+            <button class="sl-row-del" data-id="${e.id}" title="Delete">&times;</button>
+          </div>`;
+        }).join('');
+        return `<div class="sl-day-group"><div class="sl-day-label">${dayLabel}</div>${rows}</div>`;
+      }).join('');
+      $('sl-ledger-section').innerHTML = `<div class="sl-section-label">${t('thisMonthEntries')}</div>${rowsHtml}`;
+      $('sl-ledger-section').querySelectorAll('.sl-row-del').forEach(btn=>{ btn.addEventListener('click', ()=>deleteExpense(btn.dataset.id)); });
+      $('sl-ledger-section').querySelectorAll('.sl-row-photo').forEach(img=>{ img.addEventListener('click', ()=>openPhotoModal(img.dataset.photo)); });
+    }
+  }
+
+  function openPhotoModal(src){ $('sl-photo-modal-img').src = src; $('sl-photo-modal').classList.add('show'); }
+  $('sl-photo-modal').addEventListener('click', ()=>{ $('sl-photo-modal').classList.remove('show'); $('sl-photo-modal-img').src=''; });
+
+  function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+  // ---------- Export (CSV / Excel) ----------
+  function recordsToRows(list){
+    return list.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp)).map(e=>({
+      Date: e.date,
+      Type: e.type==='income' ? 'Income' : 'Expense',
+      Category: e.category,
+      Note: e.note,
+      Amount: e.amount,
+      Currency: settings.currency,
+      Photo: e.photo ? 'Yes' : ''
+    }));
+  }
+  function downloadBlob(content, filename, mime){
+    const blob = new Blob([content], {type:mime});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  }
+  function toCSV(rows){
+    if(rows.length===0) return '';
+    const headers = Object.keys(rows[0]);
+    const escapeCell = (v)=>{ const s=String(v??''); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+    return headers.join(',')+'\n'+rows.map(r=>headers.map(h=>escapeCell(r[h])).join(',')).join('\n');
+  }
+  function exportMonthCSV(){
+    const rows = recordsToRows(monthRecords(selectedMonth));
+    if(rows.length===0){ showToast('No records this month'); return; }
+    downloadBlob(toCSV(rows), `spoken-ledger-${selectedMonth}.csv`, 'text/csv;charset=utf-8;');
+  }
+  function exportXLSX(rows, filename){
+    if(rows.length===0){ showToast('No records to export'); return; }
+    if(typeof XLSX === 'undefined'){ showToast('Excel export needs an internet connection (first time only)'); return; }
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Ledger');
+    XLSX.writeFile(wb, filename);
+  }
+  $('sl-export-month-csv').addEventListener('click', exportMonthCSV);
+  $('sl-export-month-xlsx').addEventListener('click', ()=>exportXLSX(recordsToRows(monthRecords(selectedMonth)), `spoken-ledger-${selectedMonth}.xlsx`));
+  $('sl-export-all-xlsx').addEventListener('click', ()=>exportXLSX(recordsToRows(expenses), `spoken-ledger-all-records.xlsx`));
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{ navigator.serviceWorker.register('service-worker.js').catch(()=>{}); });
+  }
+
+  setupRecognition();
+  loadData();
+  initSettingsUI();
+  if(recognition) recognition.lang = settings.lang==='ur' ? 'ur-PK' : 'en-US';
+  document.documentElement.dir = settings.lang==='ur' ? 'rtl' : 'ltr';
+  render();
+})();
+</script>
+</body>
+</html>
